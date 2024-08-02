@@ -1,0 +1,6 @@
+tritonclient[all]==2.46.0
+onnx==1.16.0
+onnxruntime==1.18.0
+fastapi==0.112.0
+uvicorn==0.30.0
+pydantic==2.8.0
