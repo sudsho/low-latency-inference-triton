@@ -1,0 +1,31 @@
+# default config for export, serving, bench
+gpu:
+  device: 0
+  arch: T4
+
+triton:
+  url: localhost:8000
+  grpc_url: localhost:8001
+  metrics_url: localhost:8002
+
+models:
+  sklearn_clf:
+    onnx_opset: 17
+    input_dim: 30
+  resnet50:
+    image_size: 224
+    onnx_opset: 17
+  preprocess_python:
+    backend: python
+
+trt:
+  workspace_mb: 2048
+  precision: fp16
+  max_batch: 32
+  calibration_size: 512
+
+bench:
+  duration_s: 60
+  users: 100
+  spawn_rate: 20
+  target_p99_ms: 10
