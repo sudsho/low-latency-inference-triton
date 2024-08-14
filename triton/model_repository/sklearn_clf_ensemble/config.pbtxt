@@ -1,0 +1,27 @@
+name: "sklearn_clf_ensemble"
+platform: "ensemble"
+max_batch_size: 16
+input [
+  {
+    name: "input"
+    data_type: TYPE_FP32
+    dims: [ 30 ]
+  }
+]
+output [
+  {
+    name: "probabilities"
+    data_type: TYPE_FP32
+    dims: [ 2 ]
+  }
+]
+ensemble_scheduling {
+  step [
+    {
+      model_name: "sklearn_clf"
+      model_version: -1
+      input_map { key: "input" value: "input" }
+      output_map { key: "probabilities" value: "probabilities" }
+    }
+  ]
+}
