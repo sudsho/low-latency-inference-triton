@@ -1,0 +1,51 @@
+name: "seq_reco"
+backend: "onnxruntime"
+max_batch_size: 16
+sequence_batching {
+  max_sequence_idle_microseconds: 5000000
+  control_input [
+    {
+      name: "START"
+      control [
+        { kind: CONTROL_SEQUENCE_START fp32_false_true: [ 0, 1 ] }
+      ]
+    },
+    {
+      name: "READY"
+      control [
+        { kind: CONTROL_SEQUENCE_READY fp32_false_true: [ 0, 1 ] }
+      ]
+    }
+  ]
+  state [
+    {
+      input_name: "state_in"
+      output_name: "state_out"
+      data_type: TYPE_FP32
+      dims: [ 64 ]
+      initial_state: {
+        data_type: TYPE_FP32
+        dims: [ 64 ]
+        zero_data: true
+        name: "init_state"
+      }
+    }
+  ]
+}
+input [
+  {
+    name: "event"
+    data_type: TYPE_INT32
+    dims: [ 1 ]
+  }
+]
+output [
+  {
+    name: "score"
+    data_type: TYPE_FP32
+    dims: [ 1 ]
+  }
+]
+instance_group [
+  { count: 1 kind: KIND_GPU gpus: [ 0 ] }
+]
