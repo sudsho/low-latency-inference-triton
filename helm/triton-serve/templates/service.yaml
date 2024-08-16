@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "triton-serve.fullname" . }}
+  labels: {{- include "triton-serve.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{- include "triton-serve.selectorLabels" . | nindent 4 }}
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+    - { name: grpc, port: 8001, targetPort: 8001 }
+    - { name: metrics, port: 8002, targetPort: 8002 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "triton-serve.fullname" . }}-headless
+  labels: {{- include "triton-serve.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector: {{- include "triton-serve.selectorLabels" . | nindent 4 }}
+  ports:
+    - { name: grpc, port: 8001, targetPort: 8001 }
