@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: triton-gateway
+  namespace: triton-serve
+spec:
+  type: ClusterIP
+  selector: { app: triton-gateway }
+  ports:
+    - { name: http, port: 80, targetPort: 9000 }

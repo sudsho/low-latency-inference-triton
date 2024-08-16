@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: triton-gateway
+  namespace: triton-serve
+  labels: { app: triton-gateway }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: triton-gateway }
+  template:
+    metadata:
+      labels: { app: triton-gateway }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: gateway
+          image: ghcr.io/sudsho/triton-gateway:0.1.0
+          ports: [ { containerPort: 9000 } ]
+          env:
+            - { name: TRITON_URL, value: "triton.triton-serve.svc.cluster.local:8001" }
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { cpu: 1, memory: 512Mi }
+          readinessProbe:
+            httpGet: { path: /readyz, port: 9000 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 9000 }
+            periodSeconds: 10
