@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: triton-config
+  namespace: triton-serve
+data:
+  TRITON_LOG_VERBOSE: "0"
+  TRITON_HTTP_PORT: "8000"
+  TRITON_GRPC_PORT: "8001"
+  TRITON_METRICS_PORT: "8002"
+  MODEL_REPO_PATH: "/models"
