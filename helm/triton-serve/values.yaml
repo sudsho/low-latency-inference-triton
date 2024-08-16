@@ -1,0 +1,42 @@
+replicaCount: 2
+image:
+  repository: nvcr.io/nvidia/tritonserver
+  tag: 24.07-py3
+  pullPolicy: IfNotPresent
+
+resources:
+  limits:
+    cpu: "4"
+    memory: 16Gi
+    nvidia.com/gpu: 1
+  requests:
+    cpu: "2"
+    memory: 8Gi
+    nvidia.com/gpu: 1
+
+modelRepo:
+  pvcName: triton-models-pvc
+  size: 30Gi
+  storageClass: standard
+
+gateway:
+  enabled: true
+  replicas: 3
+  image:
+    repository: ghcr.io/sudsho/triton-gateway
+    tag: 0.1.0
+
+hpa:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 8
+  queueP99TargetMicroseconds: 5000
+  cpuTargetUtilization: 70
+
+monitoring:
+  serviceMonitor:
+    enabled: true
+
+ingress:
+  enabled: false
+  host: infer.example.com

@@ -1,0 +1,7 @@
+apiVersion: v2
+name: triton-serve
+description: Triton + gateway with HPA on GPU nodes
+type: application
+version: 0.1.0
+appVersion: "24.07"
+keywords: [ triton, tensorrt, ml-serving, gpu ]
