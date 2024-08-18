@@ -1,0 +1,25 @@
+groups:
+  - name: triton-slo
+    interval: 30s
+    rules:
+      - alert: TritonHighP99
+        expr: histogram_quantile(0.99,
+                sum by (le, model) (rate(nv_inference_request_duration_us_bucket[2m]))) > 10000
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Triton p99 latency above 10ms"
+          description: "model={{ $labels.model }} p99 over 5m exceeded SLO"
+      - alert: TritonQueueGrowing
+        expr: rate(nv_inference_queue_duration_us_sum[2m])
+                / rate(nv_inference_queue_duration_us_count[2m]) > 5000
+        for: 3m
+        labels: { severity: warning }
+        annotations:
+          summary: "Triton queue duration above 5ms avg"
+      - record: triton:p50_latency_ms
+        expr: histogram_quantile(0.5,
+                sum by (le, model) (rate(nv_inference_request_duration_us_bucket[2m]))) / 1000
+      - record: triton:p99_latency_ms
+        expr: histogram_quantile(0.99,
+                sum by (le, model) (rate(nv_inference_request_duration_us_bucket[2m]))) / 1000
