@@ -90,8 +90,8 @@ async def predict_tabular(req: TabularRequest, gw: TritonGateway = Depends(get_g
     t0 = time.perf_counter()
     try:
         x = np.array(req.features, dtype=np.float32)
-        if x.ndim != 2:
-            raise HTTPException(400, "features must be 2D")
+        if x.ndim != 2 or x.shape[1] == 0:
+            raise HTTPException(400, "features must be 2D non-empty")
         out = gw.infer(model, {"input": x}, output_names=["probabilities"])
         proba = out["probabilities"][:, 1].tolist()
         REQ_COUNTER.labels(model=model, status="ok").inc()
