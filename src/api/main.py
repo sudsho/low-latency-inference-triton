@@ -15,8 +15,13 @@ import numpy as np
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
-from pydantic import BaseModel, Field
 
+from .schemas import (
+    ImageRequest,
+    ImageResponse,
+    TabularRequest,
+    TabularResponse,
+)
 from .triton_client import TritonGateway, TritonError
 
 logger = logging.getLogger(__name__)
@@ -28,25 +33,6 @@ LAT_HIST = Histogram(
     ["model"],
     buckets=(0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.5, 1.0),
 )
-
-
-class TabularRequest(BaseModel):
-    features: list[list[float]] = Field(..., description="batch of float feature rows")
-
-
-class TabularResponse(BaseModel):
-    proba: list[float]
-    model: str
-    latency_ms: float
-
-
-class ImageRequest(BaseModel):
-    pixels: list[list[list[list[float]]]] = Field(..., description="NCHW float tensor")
-
-
-class ImageResponse(BaseModel):
-    top1: list[int]
-    latency_ms: float
 
 
 def get_gateway() -> TritonGateway:
