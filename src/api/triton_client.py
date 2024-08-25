@@ -18,6 +18,7 @@ class TritonError(RuntimeError):
 class TritonGateway:
     url: str
     timeout_s: float = 1.0
+    retries: int = 1
 
     def __post_init__(self):
         try:
@@ -55,16 +56,22 @@ class TritonGateway:
             ti.set_data_from_numpy(arr)
             infer_inputs.append(ti)
         infer_outputs = [self._mod.InferRequestedOutput(o) for o in output_names]
-        try:
-            res = self._client.infer(
+        last_err = None
+        for _ in range(self.retries + 1):
+            try:
+                res = self._client.infer(
                 model_name=model,
                 model_version=model_version,
                 inputs=infer_inputs,
                 outputs=infer_outputs,
-                client_timeout=self.timeout_s,
-            )
-        except Exception as e:
-            raise TritonError(str(e)) from e
+                    client_timeout=self.timeout_s,
+                )
+                last_err = None
+                break
+            except Exception as e:
+                last_err = e
+        if last_err is not None:
+            raise TritonError(str(last_err)) from last_err
         out = {}
         for o in output_names:
             out[o] = res.as_numpy(o)
