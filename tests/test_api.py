@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import os
+import warnings
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 import numpy as np
 import pytest
