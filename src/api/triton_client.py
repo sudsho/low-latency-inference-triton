@@ -52,6 +52,8 @@ class TritonGateway:
             raise TritonError("client not initialised")
         infer_inputs = []
         for name, arr in inputs.items():
+            if arr.dtype == np.float64:
+                arr = arr.astype(np.float32)
             ti = self._mod.InferInput(name, list(arr.shape), self._dtype_str(arr))
             ti.set_data_from_numpy(arr)
             infer_inputs.append(ti)
