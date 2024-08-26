@@ -1,11 +1,13 @@
 """Pydantic schemas for the gateway."""
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, conlist
 
 
 class TabularRequest(BaseModel):
-    features: list[list[float]] = Field(..., description="batch of float feature rows")
+    features: conlist(list[float], min_length=1, max_length=128) = Field(
+        ..., description="batch of float feature rows, max 128 per request"
+    )
 
 
 class TabularResponse(BaseModel):
@@ -15,7 +17,9 @@ class TabularResponse(BaseModel):
 
 
 class ImageRequest(BaseModel):
-    pixels: list[list[list[list[float]]]] = Field(..., description="NCHW float tensor")
+    pixels: conlist(list[list[list[float]]], min_length=1, max_length=32) = Field(
+        ..., description="NCHW float tensor batch, max 32"
+    )
 
 
 class ImageResponse(BaseModel):
