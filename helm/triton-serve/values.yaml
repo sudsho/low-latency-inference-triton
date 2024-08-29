@@ -30,7 +30,7 @@ hpa:
   enabled: true
   minReplicas: 2
   maxReplicas: 8
-  queueP99TargetMicroseconds: 5000
+  queueP99TargetMicroseconds: 4500
   cpuTargetUtilization: 70
 
 monitoring:
