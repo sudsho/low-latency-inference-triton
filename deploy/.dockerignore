@@ -1,0 +1,6 @@
+**/.git
+**/__pycache__/
+artifacts/
+mlruns/
+*.engine
+*.plan
