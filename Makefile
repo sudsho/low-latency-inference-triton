@@ -62,3 +62,6 @@ docker:
 
 clean:
 	rm -rf artifacts/* triton/model_repository/*/1/model.plan
+
+baseline:
+	uvicorn benchmarks.baseline_fastapi:app --host 0.0.0.0 --port 9100 --workers 4
