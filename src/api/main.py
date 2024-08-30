@@ -107,3 +107,16 @@ async def predict_image(req: ImageRequest, gw: TritonGateway = Depends(get_gatew
         raise HTTPException(502, str(e))
     finally:
         LAT_HIST.labels(model=model).observe(time.perf_counter() - t0)
+
+
+@app.get("/v1/models")
+async def list_models(gw: TritonGateway = Depends(get_gateway)):
+    return {"models": [
+        "sklearn_clf",
+        "sklearn_clf_ensemble",
+        "resnet50",
+        "resnet50_ensemble",
+        "preprocess_image",
+        "postprocess_topk",
+        "seq_reco",
+    ]}
