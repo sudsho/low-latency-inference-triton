@@ -1,0 +1,12 @@
+Triton + gateway deployed to namespace {{ .Release.Namespace }}.
+
+Get the Triton service:
+  kubectl -n {{ .Release.Namespace }} get svc {{ include "triton-serve.fullname" . }}
+
+Port-forward gRPC:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "triton-serve.fullname" . }} 8001:8001
+
+Watch HPA:
+  kubectl -n {{ .Release.Namespace }} get hpa {{ include "triton-serve.fullname" . }} -w
+
+Run a smoke request via the gateway service.

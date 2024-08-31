@@ -65,3 +65,7 @@ clean:
 
 baseline:
 	uvicorn benchmarks.baseline_fastapi:app --host 0.0.0.0 --port 9100 --workers 4
+
+smoke:
+	curl -fsS http://localhost:9000/healthz
+	curl -fsS http://localhost:9000/readyz
