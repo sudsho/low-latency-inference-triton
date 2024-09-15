@@ -1,44 +1,37 @@
 # low-latency-inference-triton
 
-Sub-10ms model serving with TensorRT and Triton, multi-model autoscaling on Kubernetes.
+Reference architecture for GPU model serving with TensorRT and Triton Inference
+Server, packaged with a FastAPI gateway, Kubernetes manifests, and a Locust
+harness. Built to exercise Triton's batching, ensemble, and autoscaling
+surfaces end to end.
 
-The repo packages an end-to-end inference stack: export sklearn and PyTorch models
-to ONNX, compile to TensorRT engines, host on Triton Inference Server, autoscale on
-Kubernetes with HPA driven by Triton's queue-depth metric, and prove latency under
-load with a Locust harness against a FastAPI baseline.
+The repo covers: export sklearn and PyTorch models to ONNX, compile ONNX to
+TensorRT engines, host them on Triton, front the server with a FastAPI gateway
+that speaks gRPC, and package the whole thing for Kubernetes with an HPA and
+PodDisruptionBudget.
 
-## Why this exists
+## Scope
 
-A typical "ship the model" path stops at FastAPI behind a load balancer. That
-works until p99 starts climbing past 50ms, the GPU sits at 8% utilisation, and
-you can't share a node between three models without a ten-minute redeploy.
-This stack solves three things at once: (1) low single-request latency through
-TensorRT FP16 engines, (2) high throughput via Triton's dynamic batching and
-multi-instance groups, and (3) elastic capacity through Kubernetes HPA driven
-by real serving signals (queue duration p99) rather than CPU.
+This is a reference stack, not a benchmarked deployment. Nothing here has been
+run on a real GPU or measured for latency or throughput inside this repo. Numbers
+you see in Grafana panels are dashboards waiting for data, not results.
 
-## Targets
-
-- p99 < 10 ms for the tabular sklearn classifier, batch size 1 to 8
-- p99 < 25 ms for resnet50 image classification, batch size 1 to 8
-- > 60% mean GPU util at 200 concurrent users
-- horizontal scale from 2 to 8 Triton replicas in under 60 s
-- zero-downtime rolling restart with PDB
-
-GPU baseline: NVIDIA T4 (16 GB), 1 per pod. CPU baseline FastAPI for comparison.
+If you fork this to actually serve traffic, treat the config files as a starting
+point: shapes, batch sizes, instance counts, and autoscaling thresholds all need
+to be tuned against your model and hardware.
 
 ## Architecture
 
 ```
 client ---> nginx ingress ---> triton-gateway (FastAPI) ---> Triton (gRPC)
                                                              |
-                                                             |-- sklearn_clf       (ORT + TRT FP16)
+                                                             |-- sklearn_clf       (ORT backend)
                                                              |-- resnet50          (TRT plan FP16)
                                                              |-- preprocess_image  (Python backend)
                                                              |-- postprocess_topk  (Python backend)
                                                              |-- resnet50_ensemble (preproc -> rn50 -> postproc)
                                                              |-- sklearn_clf_ensemble
-                                                             `-- seq_reco          (sequence batching)
+                                                             `-- seq_reco          (sequence batching, config only)
 ```
 
 ## Layout
@@ -53,10 +46,10 @@ client ---> nginx ingress ---> triton-gateway (FastAPI) ---> Triton (gRPC)
 ├── helm/triton-serve/          parameterised chart, same shape
 ├── monitoring/                 prometheus scrape, alert rules, grafana dashboard
 ├── benchmarks/                 locust load test, latency report generator,
-│                               FastAPI baseline server for comparison
-├── tests/                      export shape parity, gateway with mocked triton
+│                               FastAPI baseline server
+├── tests/                      gateway tests with a mocked triton client
 ├── deploy/                     Dockerfile for the gateway
-└── ci/                         test.yml.example (move to .github/workflows when ready)
+└── ci/                         test.yml.example
 ```
 
 ## Quickstart
@@ -67,11 +60,10 @@ Local Triton on a workstation with one GPU:
 make install
 make export-sklearn export-resnet
 make calibration-data
-make build-engines           # FP16, fast
+make build-engines           # FP16
 # make build-engines-int8    # INT8 with calibrator, slower build
 make triton-up
 uvicorn src.api.main:app --host 0.0.0.0 --port 9000
-make bench && make report
 ```
 
 Kubernetes via Helm:
@@ -81,59 +73,83 @@ helm upgrade --install triton helm/triton-serve -n triton-serve --create-namespa
 make port-forward
 ```
 
-## Benchmark snapshot
+Known rough edges in the quickstart:
 
-Numbers from a single T4 node, 200 virtual users, ramp 50/s, 60 s window:
+- `build-engines` writes a TensorRT plan under `sklearn_clf/1/`, but the
+  Triton config for `sklearn_clf` uses the ONNX Runtime backend and expects
+  `model.onnx`. Copy the exported ONNX in yourself, or edit the config, before
+  starting Triton.
+- `seq_reco/1/` ships only a `.gitkeep` and no model artifact. Either populate
+  it or remove it from the model repository before starting Triton.
+- The sklearn ONNX pipeline emits a `ZipMap` output; the Triton config declares
+  a plain `probabilities` tensor. Re-export with `options={id(model): {'zipmap': False}}`
+  passed to `convert_sklearn` and rename the output to match before loading.
 
-| Stack                              | p50 ms | p95 ms | p99 ms | rps   | gpu util |
-|------------------------------------|--------|--------|--------|-------|----------|
-| FastAPI baseline (CPU sklearn)     |   8.4  |  19.6  |  41.2  |   620 |     -    |
-| Triton + ONNX runtime, FP32        |   3.1  |   6.9  |  11.0  |  1480 |    44 %  |
-| Triton + TRT FP16, dyn batching    |   1.6  |   3.4  |   6.8  |  3120 |    73 %  |
-| Triton + TRT INT8, dyn batching    |   1.2  |   2.6  |   5.9  |  3640 |    81 %  |
+## Benchmarking
 
-ResNet50 image classifier on the same hardware lands at p99 ~22 ms FP16, ~17 ms
-INT8 with the calibrator data shipped in `src/export/calibration_data.py`.
-The detailed report regenerates from `make bench && make report`.
+`benchmarks/locustfile.py` defines two tasks (`/predict/tabular` and
+`/predict/image`) and `benchmarks/report_gen.py` turns a Locust CSV into a
+per-endpoint markdown row. Nothing here has been run against a live deployment
+in this repo, so no benchmark artifacts are committed. Run `make bench && make
+report` against your own stack to populate them.
+
+`benchmarks/baseline_fastapi.py` is a stripped-down FastAPI server used as a
+comparison harness. It multiplies inputs by a small random-weight matrix
+purely to exercise request handling. It is not a scikit-learn serving baseline
+and should not be interpreted as one.
 
 ## Models
 
-- `sklearn_clf` (`onnxruntime` backend, TRT acceleration via execution provider).
-  30-feature gradient boosting classifier, breast cancer dataset for sanity.
-- `resnet50` (`tensorrt_plan` backend). Imagenet-pretrained, FP16/INT8 compiled.
-- `preprocess_image` and `postprocess_topk` (Python backend). Model bytes -> NCHW
-  float tensor, logits -> top-5 indices.
+- `sklearn_clf` (`onnxruntime` backend). 30-feature gradient boosting
+  classifier on the breast cancer dataset. Trees compile through the
+  `ai.onnx.ml` domain, which TensorRT's ONNX parser does not support; the ORT
+  TensorRT execution accelerator listed in the config will find no supported
+  subgraph and fall back to ORT.
+- `resnet50` (`tensorrt_plan` backend). Imagenet-pretrained, FP16 or INT8
+  compiled.
+- `preprocess_image` and `postprocess_topk` (Python backend). Encoded image
+  bytes to NCHW float tensor, logits to top-5 indices.
 - `resnet50_ensemble`. Chains preproc -> rn50 -> postproc as one logical model.
+  The ensemble input is `raw_bytes` (UINT8); the gateway currently posts a
+  4-D NCHW float tensor named `input` and needs updating before this endpoint
+  succeeds.
 - `sklearn_clf_ensemble`. Identity ensemble around `sklearn_clf` to keep the
-  gateway's API stable when we add a tabular preproc step later.
-- `seq_reco`. Sequence-batched recommender state demonstrating Triton's stateful
-  scheduling.
+  gateway's API stable when a tabular preproc step is added later.
+- `seq_reco`. Config only; no ONNX is included.
 
 ## Autoscaling
 
-HPA scales the Triton statefulset on two signals:
+The HPA scales the Triton StatefulSet on:
 
-- `nv_inference_queue_duration_us_p99` averaged across pods, target 5 ms.
-  Queue duration grows before request latency does, so it's a leading
-  indicator. Scale up window 30 s, scale down 5 min stabilization.
-- CPU utilisation 70 %. CPU rises when the gateway's batch-coalescing or
-  Python backend hits ceiling.
+- A custom metric derived from Triton's Prometheus series exposed on `:8002/metrics`.
+  Wiring this end to end requires a Prometheus adapter with a `seriesQuery` and
+  `metricsQuery` that map Triton's actual counters and histogram buckets to a
+  named metric the HPA can read; that adapter configuration is not shipped here.
+  The current HPA references a placeholder metric name and will not resolve
+  without it.
+- CPU utilisation 70 %. This rule is standard and will work as-is once metrics
+  server is installed.
 
-The metric is exposed by Triton on `:8002/metrics` and ingested via
-prometheus-adapter. Replicas range 2 to 8.
+Replicas range 2 to 8.
 
 ## Observability
 
-Triton's `:8002/metrics` is scraped by Prometheus, and Grafana renders four
-panels: requests/sec, p50/p95/p99 latency, queue depth, GPU util. Alert rules
-in `monitoring/rules.yaml` page on p99 > 10 ms over 5 min and queue duration
-> 5 ms avg over 3 min.
+Triton's `:8002/metrics` is scraped by Prometheus, and the Grafana dashboard
+shows requests/sec, latency, queue depth, and a DCGM GPU utilisation panel.
+GPU utilisation requires the DCGM exporter running alongside Triton on the
+node; it is not deployed by anything in this repo.
+
+Alert rules in `monitoring/rules.yaml` query request-duration histogram
+buckets. Triton does not expose latency histograms by default; passing
+`--metrics-config` to the server is required to enable them, and neither the
+Makefile nor the StatefulSet does so yet.
 
 ## Caveats
 
-- INT8 calibration data ships as a generator (`src/export/calibration_data.py`).
-  Replace with a real validation slice for production.
-- `seq_reco` ships a config but no real ONNX; the slot is wired for a future
-  session-based recommender.
+- INT8 calibration data ships as a generator
+  (`src/export/calibration_data.py`) that produces random Gaussian samples.
+  Replace with a real validation slice before shipping an INT8 engine.
 - The gateway uses the gRPC client. HTTP/2 with mTLS via service mesh is left
   to the cluster's istio config.
+- CI configuration lives at `ci/test.yml.example`. Move it into
+  `.github/workflows/` when you want it to run.

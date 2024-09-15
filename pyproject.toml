@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "low-latency-inference-triton"
 version = "0.1.0"
-description = "Sub-10ms model serving with TensorRT and Triton on Kubernetes"
+description = "TensorRT + Triton serving stack with a FastAPI gateway and Kubernetes manifests"
 readme = "README.md"
 license = {file = "LICENSE"}
 authors = [{name = "Sudhanshu Srivastava"}]

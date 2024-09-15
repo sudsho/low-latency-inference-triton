@@ -1,4 +1,9 @@
-"""Baseline FastAPI serving (no Triton, no TensorRT) for benchmark comparison."""
+"""Minimal FastAPI harness used as a request-handling comparison endpoint.
+
+This is not a scikit-learn serving baseline. The scoring path is a random-weight
+matmul used only to exercise the FastAPI request cycle with the same input
+schema as the tabular endpoint.
+"""
 from __future__ import annotations
 
 import time
@@ -9,7 +14,7 @@ from pydantic import BaseModel
 
 app = FastAPI(title="baseline-fastapi", version="0.1.0")
 
-# tiny dummy weights for shape compatibility
+# random-weight matrix used only for shape compatibility
 _W = np.random.default_rng(0).normal(size=(30, 2)).astype(np.float32)
 
 
