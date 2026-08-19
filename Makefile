@@ -4,7 +4,8 @@ PY ?= python
 TRITON_NS ?= triton-serve
 
 .PHONY: install export-sklearn export-resnet build-engines build-engines-int8 \
-        triton-up triton-down deploy bench port-forward report clean test docker
+        triton-up triton-down deploy bench port-forward report clean test docker \
+        smoke smoke-live mock-bench
 
 install:
 	pip install -r requirements.txt
@@ -50,6 +51,9 @@ bench:
 	locust -f benchmarks/locustfile.py --headless -u 200 -r 50 -t 60s \
 	  --host http://localhost:9000 --csv artifacts/locust
 
+mock-bench:
+	$(PY) -m benchmarks.mock_bench --requests 300 --batch 8
+
 report:
 	$(PY) benchmarks/report_gen.py --stats-csv artifacts/locust_stats.csv \
 	  --out benchmarks/report.md
@@ -67,5 +71,8 @@ baseline:
 	uvicorn benchmarks.baseline_fastapi:app --host 0.0.0.0 --port 9100 --workers 4
 
 smoke:
+	$(PY) scripts/smoke.py
+
+smoke-live:
 	curl -fsS http://localhost:9000/healthz
 	curl -fsS http://localhost:9000/readyz

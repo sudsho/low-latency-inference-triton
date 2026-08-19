@@ -20,6 +20,73 @@ If you fork this to actually serve traffic, treat the config files as a starting
 point: shapes, batch sizes, instance counts, and autoscaling thresholds all need
 to be tuned against your model and hardware.
 
+## Quick start (runs offline)
+
+Triton, TensorRT, and a GPU are not needed to exercise the CPU-runnable slices of
+this stack. The offline smoke covers the model export path, ONNX Runtime CPU
+inference with a parity assertion against the source model, the bench harness plus
+latency-percentile aggregation against an in-process mock Triton, and a parse of
+every k8s / helm / grafana manifest. No keys, no downloads, no cloud.
+
+```bash
+python scripts/smoke.py
+# or: make smoke
+```
+
+Real output:
+
+```
+=== 1/5 model export + ONNX Runtime CPU parity ===
+exported ONNX via src.export.pytorch_to_onnx.export -> tiny.onnx (1970 bytes)
+onnx.checker.check_model: ok
+ONNX Runtime CPU vs torch: shape=(4, 5), max_abs_diff=2.980e-08
+parity assertion passed (max_abs_diff < 1e-4)
+skl2onnx not installed -> SKIP sklearn ONNX export (torch export above already covers the export + parity path)
+
+=== 2/5 bench harness + latency percentiles (mock Triton) ===
+| endpoint | n | rps | mean ms | p50 ms | p95 ms | p99 ms | max ms | fail |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| /predict/tabular (mock) | 300 | 177.9 | 5.620 | 5.585 | 6.538 | 6.974 | 7.142 | 0 |
+aggregated 300 requests in 3.11s (p50=5.585ms p95=6.538ms p99=6.974ms)
+
+=== 3/5 k8s / helm / grafana manifest parse ===
+parsed 25 manifest files (k8s / helm / grafana / prometheus / pbtxt)
+
+=== 4/5 tritonclient / tensorrt import guards ===
+src.api.triton_client imports + degrades gracefully without tritonclient
+src.export.onnx_to_trt imports without tensorrt (build guarded)
+
+=== 5/5 result ===
+SMOKE OK: export + ORT parity, mock bench percentiles, manifests, and import guards all passed.
+Not covered offline (needs Triton + TensorRT + GPU): real engine build, live serving, sub-10ms p99 measurement.
+```
+
+Tests (mocked Triton, no GPU):
+
+```bash
+python -m pytest -q
+# 14 passed
+```
+
+The mock bench and its `p50/p95/p99` numbers measure the in-process gateway plus a
+synthetic service time; they are a harness check, not a serving result. A real
+sub-10ms p99 needs Triton + a TensorRT engine on a GPU, driven by
+`make bench` (Locust) against a live deployment. What is offline-verified vs
+GPU-only:
+
+| Slice | Offline (this smoke) | Needs Triton + TensorRT + GPU |
+|---|---|---|
+| sklearn / torch -> ONNX export | yes | - |
+| ONNX Runtime CPU inference + parity | yes | - |
+| bench harness + percentile aggregation | yes (mock endpoint) | live latency numbers |
+| k8s / helm / grafana YAML parse | yes | actual `helm install` on a cluster |
+| ONNX -> TensorRT engine build | no (import-guarded) | yes |
+| live serving, sub-10ms p99 | no | yes |
+
+Install just the offline deps with `pip install -r requirements.txt`; serving and
+load-test extras (tritonclient, locust, skl2onnx) are in
+`requirements-serving.txt`, and TensorRT ships inside the Triton container.
+
 ## Architecture
 
 ```

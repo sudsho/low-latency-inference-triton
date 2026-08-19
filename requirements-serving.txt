@@ -1,0 +1,10 @@
+# Serving / GPU / load-test extras. Not needed for the offline smoke.
+#   - tritonclient: talks to a live Triton server (gRPC/HTTP)
+#   - locust: load generator for `make bench` against a running gateway
+#   - skl2onnx: sklearn -> ONNX converter (the smoke uses a torch export instead
+#     when this is absent)
+# tensorrt is NOT on PyPI for most platforms; it ships inside the Triton
+# container (nvcr.io/nvidia/tritonserver). Build engines there.
+tritonclient[all]>=2.46
+locust>=2.29
+skl2onnx>=1.16
